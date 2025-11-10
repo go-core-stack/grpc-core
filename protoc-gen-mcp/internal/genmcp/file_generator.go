@@ -2,8 +2,8 @@ package genmcp
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 
@@ -17,8 +17,12 @@ type methodRenderData struct {
 	ServiceName string
 	MethodName  string
 
-	RequestType  string
-	ResponseType string
+	GenerateTool     bool
+	GenerateResource bool
+	GenerateTemplate bool
+	RequiresReadArgs bool
+	RequestType      string
+	ResponseType     string
 
 	HTTPMethod       string
 	HTTPPathLiteral  string
@@ -43,14 +47,12 @@ type methodRenderData struct {
 	ResourceURILiteral         string
 	ResourceNameLiteral        string
 	ResourceDescriptionLiteral string
-	ResourceTextLiteral        string
 
 	TemplateVarName            string
 	TemplateHandlerName        string
 	TemplateURILiteral         string
 	TemplateNameLiteral        string
 	TemplateDescriptionLiteral string
-	TemplateInfoFormatLiteral  string
 }
 
 type pathParamRender struct {
@@ -102,6 +104,8 @@ func (g *generator) generateFile(file *descriptor.File) (string, bool, error) {
 	needsBytes := false
 	needsURLPackage := false
 	needsJSONPathHelper := false
+	needsTime := false
+	needsResourceArgsHelper := false
 	for _, md := range targetMethods {
 		if md.HasBody {
 			needsBytes = true
@@ -111,6 +115,12 @@ func (g *generator) generateFile(file *descriptor.File) (string, bool, error) {
 		}
 		if md.HasPathParams {
 			needsURLPackage = true
+		}
+		if md.GenerateResource || md.GenerateTemplate {
+			needsTime = true
+		}
+		if md.GenerateTemplate {
+			needsResourceArgsHelper = true
 		}
 	}
 
@@ -130,6 +140,9 @@ func (g *generator) generateFile(file *descriptor.File) (string, bool, error) {
 	for _, imp := range baseImports {
 		fmt.Fprintf(&buf, "\t%s\n", imp)
 	}
+	if needsTime {
+		fmt.Fprintf(&buf, "\t\"time\"\n")
+	}
 	if needsBytes {
 		fmt.Fprintf(&buf, "\t\"bytes\"\n")
 	}
@@ -142,168 +155,341 @@ func (g *generator) generateFile(file *descriptor.File) (string, bool, error) {
 	fmt.Fprintf(&buf, "\t\"github.com/mark3labs/mcp-go/server\"\n")
 	fmt.Fprintf(&buf, ")\n\n")
 
+	if needsTime {
+		fmt.Fprintf(&buf, "const resourceDataTTLSeconds = 30\n\n")
+	}
+
 	for _, md := range targetMethods {
-		fmt.Fprintf(&buf, "var %s = server.ServerTool{\n", md.ToolVarName)
-		fmt.Fprintf(&buf, "\tTool: mcp.Tool{\n")
-		fmt.Fprintf(&buf, "\t\tName: %q,\n", md.ToolName)
-		fmt.Fprintf(&buf, "\t\tDescription: %s,\n", md.ToolDescriptionLiteral)
-		fmt.Fprintf(&buf, "\t\tRawInputSchema: json.RawMessage([]byte(%s)),\n", md.SchemaLiteral)
-		fmt.Fprintf(&buf, "\t\tAnnotations: mcp.ToolAnnotation{\n")
-		fmt.Fprintf(&buf, "\t\t\tTitle: %s,\n", md.ToolTitleLiteral)
-		fmt.Fprintf(&buf, "\t\t},\n")
-		fmt.Fprintf(&buf, "\t},\n")
-		fmt.Fprintf(&buf, "\tHandler: %s,\n", md.ToolHandlerName)
-		fmt.Fprintf(&buf, "}\n\n")
+		if md.GenerateTool {
+			fmt.Fprintf(&buf, "var %s = server.ServerTool{\n", md.ToolVarName)
+			fmt.Fprintf(&buf, "\tTool: mcp.Tool{\n")
+			fmt.Fprintf(&buf, "\t\tName: %q,\n", md.ToolName)
+			fmt.Fprintf(&buf, "\t\tDescription: %s,\n", md.ToolDescriptionLiteral)
+			fmt.Fprintf(&buf, "\t\tRawInputSchema: json.RawMessage([]byte(%s)),\n", md.SchemaLiteral)
+			fmt.Fprintf(&buf, "\t\tAnnotations: mcp.ToolAnnotation{\n")
+			fmt.Fprintf(&buf, "\t\t\tTitle: %s,\n", md.ToolTitleLiteral)
+			fmt.Fprintf(&buf, "\t\t},\n")
+			fmt.Fprintf(&buf, "\t},\n")
+			fmt.Fprintf(&buf, "\tHandler: %s,\n", md.ToolHandlerName)
+			fmt.Fprintf(&buf, "}\n\n")
+		}
 
-		fmt.Fprintf(&buf, "var %s = server.ServerResource{\n", md.ResourceVarName)
-		fmt.Fprintf(&buf, "\tResource: mcp.NewResource(%s, %s, mcp.WithResourceDescription(%s)),\n", md.ResourceURILiteral, md.ResourceNameLiteral, md.ResourceDescriptionLiteral)
-		fmt.Fprintf(&buf, "\tHandler: %s,\n", md.ResourceHandlerName)
-		fmt.Fprintf(&buf, "}\n\n")
+		if md.GenerateResource {
+			fmt.Fprintf(&buf, "var %s = server.ServerResource{\n", md.ResourceVarName)
+			fmt.Fprintf(&buf, "\tResource: mcp.NewResource(%s, %s, mcp.WithResourceDescription(%s)),\n", md.ResourceURILiteral, md.ResourceNameLiteral, md.ResourceDescriptionLiteral)
+			fmt.Fprintf(&buf, "\tHandler: %s,\n", md.ResourceHandlerName)
+			fmt.Fprintf(&buf, "}\n\n")
+		}
 
-		fmt.Fprintf(&buf, "var %s = server.ServerResourceTemplate{\n", md.TemplateVarName)
-		fmt.Fprintf(&buf, "\tTemplate: mcp.NewResourceTemplate(%s, %s, mcp.WithTemplateDescription(%s)),\n", md.TemplateURILiteral, md.TemplateNameLiteral, md.TemplateDescriptionLiteral)
-		fmt.Fprintf(&buf, "\tHandler: %s,\n", md.TemplateHandlerName)
-		fmt.Fprintf(&buf, "}\n\n")
+		if md.GenerateTemplate {
+			fmt.Fprintf(&buf, "var %s = server.ServerResourceTemplate{\n", md.TemplateVarName)
+			fmt.Fprintf(&buf, "\tTemplate: mcp.NewResourceTemplate(%s, %s, mcp.WithTemplateDescription(%s)),\n", md.TemplateURILiteral, md.TemplateNameLiteral, md.TemplateDescriptionLiteral)
+			fmt.Fprintf(&buf, "\tHandler: %s,\n", md.TemplateHandlerName)
+			fmt.Fprintf(&buf, "}\n\n")
+		}
 	}
 
 	fmt.Fprintf(&buf, "func init() {\n")
 	for _, md := range targetMethods {
-		fmt.Fprintf(&buf, "\tmcpToolsRegistry[%s.Tool.Name] = %s\n", md.ToolVarName, md.ToolVarName)
-		fmt.Fprintf(&buf, "\tmcpResources = append(mcpResources, %s)\n", md.ResourceVarName)
-		fmt.Fprintf(&buf, "\tmcpResourceTemplates = append(mcpResourceTemplates, %s)\n", md.TemplateVarName)
+		if md.GenerateTool {
+			fmt.Fprintf(&buf, "\tmcpToolsRegistry[%s.Tool.Name] = %s\n", md.ToolVarName, md.ToolVarName)
+		}
+		if md.GenerateResource {
+			fmt.Fprintf(&buf, "\tmcpResources = append(mcpResources, %s)\n", md.ResourceVarName)
+		}
+		if md.GenerateTemplate {
+			fmt.Fprintf(&buf, "\tmcpResourceTemplates = append(mcpResourceTemplates, %s)\n", md.TemplateVarName)
+		}
 	}
 	fmt.Fprintf(&buf, "}\n\n")
 
 	for _, md := range targetMethods {
-		fmt.Fprintf(&buf, "func %s(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {\n", md.ToolHandlerName)
-		fmt.Fprintf(&buf, "\tbaseURL := MCPRESTEndpoint()\n")
-		fmt.Fprintf(&buf, "\tif baseURL == \"\" {\n")
-		fmt.Fprintf(&buf, "\t\treturn nil, fmt.Errorf(\"mcp REST endpoint is not configured\")\n")
-		fmt.Fprintf(&buf, "\t}\n")
-		fmt.Fprintf(&buf, "\tclient := MCPHTTPClient()\n")
-		fmt.Fprintf(&buf, "\tif client == nil {\n")
-		fmt.Fprintf(&buf, "\t\tclient = http.DefaultClient\n")
-		fmt.Fprintf(&buf, "\t}\n\n")
-		fmt.Fprintf(&buf, "\tauthInfo, err := authctx.GetAuthInfoFromContext(ctx)\n")
-		fmt.Fprintf(&buf, "\tif err != nil {\n")
-		fmt.Fprintf(&buf, "\t\treturn nil, fmt.Errorf(\"unauthenticated: %%w\", err)\n")
-		fmt.Fprintf(&buf, "\t}\n\n")
-		fmt.Fprintf(&buf, "\tmsg := &%s{}\n", md.RequestType)
-		fmt.Fprintf(&buf, "\tif err := request.BindArguments(msg); err != nil {\n")
-		fmt.Fprintf(&buf, "\t\treturn nil, fmt.Errorf(\"failed to bind tool arguments: %%w\", err)\n")
-		fmt.Fprintf(&buf, "\t}\n\n")
-		fmt.Fprintf(&buf, "\tpath := %s\n", md.HTTPPathLiteral)
-		for _, param := range md.PathParams {
-			fmt.Fprintf(&buf, "\tpath = strings.Replace(path, \"{\"+\"%s\"+\"}\", url.PathEscape(fmt.Sprintf(\"%%v\", msg.Get%s())), -1)\n", param.Placeholder, param.GetterName)
-		}
-		fmt.Fprintf(&buf, "\tendpoint := buildMCPRequestURL(baseURL, path)\n")
-		fmt.Fprintf(&buf, "\tmarshaller := &runtime.JSONPb{}\n")
-		fmt.Fprintf(&buf, "\tvar bodyReader io.Reader\n")
-		if md.HasBody {
-			fmt.Fprintf(&buf, "\tbodyBytes, err := marshaller.Marshal(msg)\n")
-			fmt.Fprintf(&buf, "\tif err != nil {\n")
-			fmt.Fprintf(&buf, "\t\treturn nil, err\n")
+		if md.GenerateTool {
+			fmt.Fprintf(&buf, "func %s(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {\n", md.ToolHandlerName)
+			fmt.Fprintf(&buf, "\tbaseURL := MCPRESTEndpoint()\n")
+			fmt.Fprintf(&buf, "\tif baseURL == \"\" {\n")
+			fmt.Fprintf(&buf, "\t\treturn nil, fmt.Errorf(\"mcp REST endpoint is not configured\")\n")
 			fmt.Fprintf(&buf, "\t}\n")
-			if md.HasBodyFieldPath {
-				fmt.Fprintf(&buf, "\tbodyBytes, err = extractJSONField(bodyBytes, %s)\n", md.BodyJSONPath)
+			fmt.Fprintf(&buf, "\tclient := MCPHTTPClient()\n")
+			fmt.Fprintf(&buf, "\tif client == nil {\n")
+			fmt.Fprintf(&buf, "\t\tclient = http.DefaultClient\n")
+			fmt.Fprintf(&buf, "\t}\n\n")
+			fmt.Fprintf(&buf, "\tauthInfo, err := authctx.GetAuthInfoFromContext(ctx)\n")
+			fmt.Fprintf(&buf, "\tif err != nil {\n")
+			fmt.Fprintf(&buf, "\t\treturn nil, fmt.Errorf(\"unauthenticated: %%w\", err)\n")
+			fmt.Fprintf(&buf, "\t}\n\n")
+			fmt.Fprintf(&buf, "\tmsg := &%s{}\n", md.RequestType)
+			fmt.Fprintf(&buf, "\tif err := request.BindArguments(msg); err != nil {\n")
+			fmt.Fprintf(&buf, "\t\treturn nil, fmt.Errorf(\"failed to bind tool arguments: %%w\", err)\n")
+			fmt.Fprintf(&buf, "\t}\n\n")
+			fmt.Fprintf(&buf, "\tpath := %s\n", md.HTTPPathLiteral)
+			for _, param := range md.PathParams {
+				fmt.Fprintf(&buf, "\tpath = strings.Replace(path, \"{\"+\"%s\"+\"}\", url.PathEscape(fmt.Sprintf(\"%%v\", msg.Get%s())), -1)\n", param.Placeholder, param.GetterName)
+			}
+			fmt.Fprintf(&buf, "\tendpoint := buildMCPRequestURL(baseURL, path)\n")
+			fmt.Fprintf(&buf, "\tmarshaller := &runtime.JSONPb{}\n")
+			fmt.Fprintf(&buf, "\tvar bodyReader io.Reader\n")
+			if md.HasBody {
+				fmt.Fprintf(&buf, "\tbodyBytes, err := marshaller.Marshal(msg)\n")
 				fmt.Fprintf(&buf, "\tif err != nil {\n")
 				fmt.Fprintf(&buf, "\t\treturn nil, err\n")
 				fmt.Fprintf(&buf, "\t}\n")
-			}
-			fmt.Fprintf(&buf, "\tbodyReader = bytes.NewReader(bodyBytes)\n")
-		}
-		fmt.Fprintf(&buf, "\treq, err := http.NewRequestWithContext(ctx, %q, endpoint, bodyReader)\n", md.HTTPMethod)
-		fmt.Fprintf(&buf, "\tif err != nil {\n")
-		fmt.Fprintf(&buf, "\t\treturn nil, fmt.Errorf(\"failed create request: %%s\", err)\n")
-		fmt.Fprintf(&buf, "\t}\n")
-		fmt.Fprintf(&buf, "\tcloneHeaders(req.Header, request.Header)\n")
-		fmt.Fprintf(&buf, "\tif err := authctx.SetAuthInfoHeader(req, authInfo); err != nil {\n")
-		fmt.Fprintf(&buf, "\t\treturn nil, err\n")
-		fmt.Fprintf(&buf, "\t}\n")
-		if md.HasBody {
-			fmt.Fprintf(&buf, "\tif bodyReader != nil {\n")
-			fmt.Fprintf(&buf, "\t\treq.Header.Set(\"Content-Type\", \"application/json\")\n")
-			fmt.Fprintf(&buf, "\t}\n")
-		}
-		fmt.Fprintf(&buf, "\treq.Header.Set(\"Accept\", \"application/json\")\n")
-		if md.HasQueryParams {
-			fmt.Fprintf(&buf, "\tquery := req.URL.Query()\n")
-			for _, qp := range md.QueryParams {
-				if qp.Optional {
-					fmt.Fprintf(&buf, "\tif msg.%s != nil {\n", qp.GoName)
-					fmt.Fprintf(&buf, "\t\tquery.Add(\"%s\", fmt.Sprintf(\"%%v\", msg.Get%s()))\n", qp.Name, qp.GoName)
+				if md.HasBodyFieldPath {
+					fmt.Fprintf(&buf, "\tbodyBytes, err = extractJSONField(bodyBytes, %s)\n", md.BodyJSONPath)
+					fmt.Fprintf(&buf, "\tif err != nil {\n")
+					fmt.Fprintf(&buf, "\t\treturn nil, err\n")
 					fmt.Fprintf(&buf, "\t}\n")
-				} else {
-					fmt.Fprintf(&buf, "\tquery.Add(\"%s\", fmt.Sprintf(\"%%v\", msg.Get%s()))\n", qp.Name, qp.GoName)
 				}
+				fmt.Fprintf(&buf, "\tbodyReader = bytes.NewReader(bodyBytes)\n")
 			}
-			fmt.Fprintf(&buf, "\treq.URL.RawQuery = query.Encode()\n")
+			fmt.Fprintf(&buf, "\treq, err := http.NewRequestWithContext(ctx, %q, endpoint, bodyReader)\n", md.HTTPMethod)
+			fmt.Fprintf(&buf, "\tif err != nil {\n")
+			fmt.Fprintf(&buf, "\t\treturn nil, fmt.Errorf(\"failed create request: %%s\", err)\n")
+			fmt.Fprintf(&buf, "\t}\n")
+			fmt.Fprintf(&buf, "\tcloneHeaders(req.Header, request.Header)\n")
+			fmt.Fprintf(&buf, "\tif err := authctx.SetAuthInfoHeader(req, authInfo); err != nil {\n")
+			fmt.Fprintf(&buf, "\t\treturn nil, err\n")
+			fmt.Fprintf(&buf, "\t}\n")
+			if md.HasBody {
+				fmt.Fprintf(&buf, "\tif bodyReader != nil {\n")
+				fmt.Fprintf(&buf, "\t\treq.Header.Set(\"Content-Type\", \"application/json\")\n")
+				fmt.Fprintf(&buf, "\t}\n")
+			}
+			fmt.Fprintf(&buf, "\treq.Header.Set(\"Accept\", \"application/json\")\n")
+			if md.HasQueryParams {
+				fmt.Fprintf(&buf, "\tquery := req.URL.Query()\n")
+				for _, qp := range md.QueryParams {
+					if qp.Optional {
+						fmt.Fprintf(&buf, "\tif msg.%s != nil {\n", qp.GoName)
+						fmt.Fprintf(&buf, "\t\tquery.Add(\"%s\", fmt.Sprintf(\"%%v\", msg.Get%s()))\n", qp.Name, qp.GoName)
+						fmt.Fprintf(&buf, "\t}\n")
+					} else {
+						fmt.Fprintf(&buf, "\tquery.Add(\"%s\", fmt.Sprintf(\"%%v\", msg.Get%s()))\n", qp.Name, qp.GoName)
+					}
+				}
+				fmt.Fprintf(&buf, "\treq.URL.RawQuery = query.Encode()\n")
+			}
+			fmt.Fprintf(&buf, "\tresp, err := client.Do(req)\n")
+			fmt.Fprintf(&buf, "\tif err != nil {\n")
+			fmt.Fprintf(&buf, "\t\treturn nil, err\n")
+			fmt.Fprintf(&buf, "\t}\n")
+			fmt.Fprintf(&buf, "\tdefer func() {\n")
+			fmt.Fprintf(&buf, "\t\tif resp.Body != nil {\n")
+			fmt.Fprintf(&buf, "\t\t\t_ = resp.Body.Close()\n")
+			fmt.Fprintf(&buf, "\t\t}\n")
+			fmt.Fprintf(&buf, "\t}()\n")
+			fmt.Fprintf(&buf, "\trespBody, err := io.ReadAll(resp.Body)\n")
+			fmt.Fprintf(&buf, "\tif err != nil {\n")
+			fmt.Fprintf(&buf, "\t\treturn nil, err\n")
+			fmt.Fprintf(&buf, "\t}\n")
+			fmt.Fprintf(&buf, "\tif resp.StatusCode < 200 || resp.StatusCode >= 300 {\n")
+			fmt.Fprintf(&buf, "\t\treturn nil, fmt.Errorf(\"unexpected status code: %%d\", resp.StatusCode)\n")
+			fmt.Fprintf(&buf, "\t}\n")
+			fmt.Fprintf(&buf, "\tout := &%s{}\n", md.ResponseType)
+			fmt.Fprintf(&buf, "\tif len(respBody) != 0 {\n")
+			fmt.Fprintf(&buf, "\t\tif err := marshaller.Unmarshal(respBody, out); err != nil {\n")
+			fmt.Fprintf(&buf, "\t\t\treturn nil, err\n")
+			fmt.Fprintf(&buf, "\t\t}\n")
+			fmt.Fprintf(&buf, "\t}\n")
+			fmt.Fprintf(&buf, "\tresponseJSON := respBody\n")
+			fmt.Fprintf(&buf, "\tif len(respBody) != 0 {\n")
+			fmt.Fprintf(&buf, "\t\tif canonical, err := marshaller.Marshal(out); err == nil {\n")
+			fmt.Fprintf(&buf, "\t\t\tresponseJSON = canonical\n")
+			fmt.Fprintf(&buf, "\t\t}\n")
+			fmt.Fprintf(&buf, "\t}\n")
+			fmt.Fprintf(&buf, "\tvar structured any\n")
+			fmt.Fprintf(&buf, "\tif len(responseJSON) != 0 {\n")
+			fmt.Fprintf(&buf, "\t\tif err := json.Unmarshal(responseJSON, &structured); err != nil {\n")
+			fmt.Fprintf(&buf, "\t\t\tstructured = nil\n")
+			fmt.Fprintf(&buf, "\t\t}\n")
+			fmt.Fprintf(&buf, "\t}\n")
+			fmt.Fprintf(&buf, "\treturn &mcp.CallToolResult{\n")
+			fmt.Fprintf(&buf, "\t\tContent: []mcp.Content{\n")
+			fmt.Fprintf(&buf, "\t\t\tmcp.TextContent{\n")
+			fmt.Fprintf(&buf, "\t\t\t\tType: \"text\",\n")
+			fmt.Fprintf(&buf, "\t\t\t\tText: string(responseJSON),\n")
+			fmt.Fprintf(&buf, "\t\t\t},\n")
+			fmt.Fprintf(&buf, "\t\t},\n")
+			fmt.Fprintf(&buf, "\t\tStructuredContent: structured,\n")
+			fmt.Fprintf(&buf, "\t}, nil\n")
+			fmt.Fprintf(&buf, "}\n\n")
 		}
-		fmt.Fprintf(&buf, "\tresp, err := client.Do(req)\n")
-		fmt.Fprintf(&buf, "\tif err != nil {\n")
-		fmt.Fprintf(&buf, "\t\treturn nil, err\n")
-		fmt.Fprintf(&buf, "\t}\n")
-		fmt.Fprintf(&buf, "\tdefer func() {\n")
-		fmt.Fprintf(&buf, "\t\tif resp.Body != nil {\n")
-		fmt.Fprintf(&buf, "\t\t\t_ = resp.Body.Close()\n")
-		fmt.Fprintf(&buf, "\t\t}\n")
-		fmt.Fprintf(&buf, "\t}()\n")
-		fmt.Fprintf(&buf, "\trespBody, err := io.ReadAll(resp.Body)\n")
-		fmt.Fprintf(&buf, "\tif err != nil {\n")
-		fmt.Fprintf(&buf, "\t\treturn nil, err\n")
-		fmt.Fprintf(&buf, "\t}\n")
-		fmt.Fprintf(&buf, "\tif resp.StatusCode < 200 || resp.StatusCode >= 300 {\n")
-		fmt.Fprintf(&buf, "\t\treturn nil, fmt.Errorf(\"unexpected status code: %%d\", resp.StatusCode)\n")
-		fmt.Fprintf(&buf, "\t}\n")
-		fmt.Fprintf(&buf, "\tout := &%s{}\n", md.ResponseType)
-		fmt.Fprintf(&buf, "\tif len(respBody) != 0 {\n")
-		fmt.Fprintf(&buf, "\t\tif err := marshaller.Unmarshal(respBody, out); err != nil {\n")
-		fmt.Fprintf(&buf, "\t\t\treturn nil, err\n")
-		fmt.Fprintf(&buf, "\t\t}\n")
-		fmt.Fprintf(&buf, "\t}\n")
-		fmt.Fprintf(&buf, "\tresponseJSON := respBody\n")
-		fmt.Fprintf(&buf, "\tif len(respBody) != 0 {\n")
-		fmt.Fprintf(&buf, "\t\tif canonical, err := marshaller.Marshal(out); err == nil {\n")
-		fmt.Fprintf(&buf, "\t\t\tresponseJSON = canonical\n")
-		fmt.Fprintf(&buf, "\t\t}\n")
-		fmt.Fprintf(&buf, "\t}\n")
-		fmt.Fprintf(&buf, "\tvar structured any\n")
-		fmt.Fprintf(&buf, "\tif len(responseJSON) != 0 {\n")
-		fmt.Fprintf(&buf, "\t\tif err := json.Unmarshal(responseJSON, &structured); err != nil {\n")
-		fmt.Fprintf(&buf, "\t\t\tstructured = nil\n")
-		fmt.Fprintf(&buf, "\t\t}\n")
-		fmt.Fprintf(&buf, "\t}\n")
-		fmt.Fprintf(&buf, "\treturn &mcp.CallToolResult{\n")
-		fmt.Fprintf(&buf, "\t\tContent: []mcp.Content{\n")
-		fmt.Fprintf(&buf, "\t\t\tmcp.TextContent{\n")
-		fmt.Fprintf(&buf, "\t\t\t\tType: \"text\",\n")
-		fmt.Fprintf(&buf, "\t\t\t\tText: string(responseJSON),\n")
-		fmt.Fprintf(&buf, "\t\t\t},\n")
-		fmt.Fprintf(&buf, "\t\t},\n")
-		fmt.Fprintf(&buf, "\t\tStructuredContent: structured,\n")
-		fmt.Fprintf(&buf, "\t}, nil\n")
-		fmt.Fprintf(&buf, "}\n\n")
 
-		fmt.Fprintf(&buf, "func %s(ctx context.Context, _ mcp.ReadResourceRequest) ([]mcp.ResourceContents, error) {\n", md.ResourceHandlerName)
-		fmt.Fprintf(&buf, "\treturn []mcp.ResourceContents{\n")
-		fmt.Fprintf(&buf, "\t\tmcp.TextResourceContents{\n")
-		fmt.Fprintf(&buf, "\t\t\tURI: %s,\n", md.ResourceURILiteral)
-		fmt.Fprintf(&buf, "\t\t\tMIMEType: \"application/json\",\n")
-		fmt.Fprintf(&buf, "\t\t\tText: %s,\n", md.ResourceTextLiteral)
-		fmt.Fprintf(&buf, "\t\t},\n")
-		fmt.Fprintf(&buf, "\t}, nil\n")
-		fmt.Fprintf(&buf, "}\n\n")
+		if md.GenerateResource {
+			fmt.Fprintf(&buf, "func %s(ctx context.Context, request mcp.ReadResourceRequest) ([]mcp.ResourceContents, error) {\n", md.ResourceHandlerName)
+			fmt.Fprintf(&buf, "\turi := request.Params.URI\n")
+			fmt.Fprintf(&buf, "\tif uri == \"\" {\n")
+			fmt.Fprintf(&buf, "\t\turi = %s\n", md.ResourceURILiteral)
+			fmt.Fprintf(&buf, "\t}\n")
+			fmt.Fprintf(&buf, "\tbaseURL := MCPRESTEndpoint()\n")
+			fmt.Fprintf(&buf, "\tif baseURL == \"\" {\n")
+			fmt.Fprintf(&buf, "\t\treturn nil, fmt.Errorf(\"mcp REST endpoint is not configured\")\n")
+			fmt.Fprintf(&buf, "\t}\n")
+			fmt.Fprintf(&buf, "\tclient := MCPHTTPClient()\n")
+			fmt.Fprintf(&buf, "\tif client == nil {\n")
+			fmt.Fprintf(&buf, "\t\tclient = http.DefaultClient\n")
+			fmt.Fprintf(&buf, "\t}\n\n")
+			fmt.Fprintf(&buf, "\tauthInfo, err := authctx.GetAuthInfoFromContext(ctx)\n")
+			fmt.Fprintf(&buf, "\tif err != nil {\n")
+			fmt.Fprintf(&buf, "\t\treturn nil, fmt.Errorf(\"unauthenticated: %%w\", err)\n")
+			fmt.Fprintf(&buf, "\t}\n\n")
+			fmt.Fprintf(&buf, "\tpath := %s\n", md.HTTPPathLiteral)
+			fmt.Fprintf(&buf, "\tendpoint := buildMCPRequestURL(baseURL, path)\n")
+			fmt.Fprintf(&buf, "\tmarshaller := &runtime.JSONPb{}\n")
+			fmt.Fprintf(&buf, "\treq, err := http.NewRequestWithContext(ctx, %q, endpoint, nil)\n", md.HTTPMethod)
+			fmt.Fprintf(&buf, "\tif err != nil {\n")
+			fmt.Fprintf(&buf, "\t\treturn nil, fmt.Errorf(\"failed create request: %%s\", err)\n")
+			fmt.Fprintf(&buf, "\t}\n")
+			fmt.Fprintf(&buf, "\tcloneHeaders(req.Header, request.Header)\n")
+			fmt.Fprintf(&buf, "\tif err := authctx.SetAuthInfoHeader(req, authInfo); err != nil {\n")
+			fmt.Fprintf(&buf, "\t\treturn nil, err\n")
+			fmt.Fprintf(&buf, "\t}\n")
+			fmt.Fprintf(&buf, "\treq.Header.Set(\"Accept\", \"application/json\")\n")
+			fmt.Fprintf(&buf, "\tresp, err := client.Do(req)\n")
+			fmt.Fprintf(&buf, "\tif err != nil {\n")
+			fmt.Fprintf(&buf, "\t\treturn nil, err\n")
+			fmt.Fprintf(&buf, "\t}\n")
+			fmt.Fprintf(&buf, "\tdefer func() {\n")
+			fmt.Fprintf(&buf, "\t\tif resp.Body != nil {\n")
+			fmt.Fprintf(&buf, "\t\t\t_ = resp.Body.Close()\n")
+			fmt.Fprintf(&buf, "\t\t}\n")
+			fmt.Fprintf(&buf, "\t}()\n")
+			fmt.Fprintf(&buf, "\trespBody, err := io.ReadAll(resp.Body)\n")
+			fmt.Fprintf(&buf, "\tif err != nil {\n")
+			fmt.Fprintf(&buf, "\t\treturn nil, err\n")
+			fmt.Fprintf(&buf, "\t}\n")
+			fmt.Fprintf(&buf, "\tif resp.StatusCode < 200 || resp.StatusCode >= 300 {\n")
+			fmt.Fprintf(&buf, "\t\treturn nil, fmt.Errorf(\"unexpected status code: %%d\", resp.StatusCode)\n")
+			fmt.Fprintf(&buf, "\t}\n")
+			fmt.Fprintf(&buf, "\tout := &%s{}\n", md.ResponseType)
+			fmt.Fprintf(&buf, "\tif len(respBody) != 0 {\n")
+			fmt.Fprintf(&buf, "\t\tif err := marshaller.Unmarshal(respBody, out); err != nil {\n")
+			fmt.Fprintf(&buf, "\t\t\treturn nil, err\n")
+			fmt.Fprintf(&buf, "\t\t}\n")
+			fmt.Fprintf(&buf, "\t}\n")
+			fmt.Fprintf(&buf, "\tresponseJSON := respBody\n")
+			fmt.Fprintf(&buf, "\tif len(respBody) != 0 {\n")
+			fmt.Fprintf(&buf, "\t\tif canonical, err := marshaller.Marshal(out); err == nil {\n")
+			fmt.Fprintf(&buf, "\t\t\tresponseJSON = canonical\n")
+			fmt.Fprintf(&buf, "\t\t}\n")
+			fmt.Fprintf(&buf, "\t}\n")
+			fmt.Fprintf(&buf, "\texpiresAt := time.Now().Add(time.Duration(resourceDataTTLSeconds) * time.Second).UTC()\n")
+			fmt.Fprintf(&buf, "\tmeta := map[string]any{\n")
+			fmt.Fprintf(&buf, "\t\t\"expires_at\": expiresAt.Format(time.RFC3339Nano),\n")
+			fmt.Fprintf(&buf, "\t\t\"ttl_seconds\": resourceDataTTLSeconds,\n")
+			fmt.Fprintf(&buf, "\t}\n")
+			fmt.Fprintf(&buf, "\treturn []mcp.ResourceContents{\n")
+			fmt.Fprintf(&buf, "\t\tmcp.TextResourceContents{\n")
+			fmt.Fprintf(&buf, "\t\t\tMeta:     meta,\n")
+			fmt.Fprintf(&buf, "\t\t\tURI:      uri,\n")
+			fmt.Fprintf(&buf, "\t\t\tMIMEType: \"application/json\",\n")
+			fmt.Fprintf(&buf, "\t\t\tText:     string(responseJSON),\n")
+			fmt.Fprintf(&buf, "\t\t},\n")
+			fmt.Fprintf(&buf, "\t}, nil\n")
+			fmt.Fprintf(&buf, "}\n\n")
+		}
 
-		fmt.Fprintf(&buf, "func %s(ctx context.Context, request mcp.ReadResourceRequest) ([]mcp.ResourceContents, error) {\n", md.TemplateHandlerName)
-		fmt.Fprintf(&buf, "\tdesc := fmt.Sprintf(%s, request.Params.URI)\n", md.TemplateInfoFormatLiteral)
-		fmt.Fprintf(&buf, "\treturn []mcp.ResourceContents{\n")
-		fmt.Fprintf(&buf, "\t\tmcp.TextResourceContents{\n")
-		fmt.Fprintf(&buf, "\t\t\tURI: %s,\n", md.TemplateURILiteral)
-		fmt.Fprintf(&buf, "\t\t\tMIMEType: \"text/plain\",\n")
-		fmt.Fprintf(&buf, "\t\t\tText: desc,\n")
-		fmt.Fprintf(&buf, "\t\t},\n")
-		fmt.Fprintf(&buf, "\t}, nil\n")
-		fmt.Fprintf(&buf, "}\n\n")
+		if md.GenerateTemplate {
+			fmt.Fprintf(&buf, "func %s(ctx context.Context, request mcp.ReadResourceRequest) ([]mcp.ResourceContents, error) {\n", md.TemplateHandlerName)
+			fmt.Fprintf(&buf, "\turi := request.Params.URI\n")
+			fmt.Fprintf(&buf, "\tif uri == \"\" {\n")
+			fmt.Fprintf(&buf, "\t\turi = %s\n", md.TemplateURILiteral)
+			fmt.Fprintf(&buf, "\t}\n")
+			fmt.Fprintf(&buf, "\tbaseURL := MCPRESTEndpoint()\n")
+			fmt.Fprintf(&buf, "\tif baseURL == \"\" {\n")
+			fmt.Fprintf(&buf, "\t\treturn nil, fmt.Errorf(\"mcp REST endpoint is not configured\")\n")
+			fmt.Fprintf(&buf, "\t}\n")
+			fmt.Fprintf(&buf, "\tclient := MCPHTTPClient()\n")
+			fmt.Fprintf(&buf, "\tif client == nil {\n")
+			fmt.Fprintf(&buf, "\t\tclient = http.DefaultClient\n")
+			fmt.Fprintf(&buf, "\t}\n\n")
+			fmt.Fprintf(&buf, "\tauthInfo, err := authctx.GetAuthInfoFromContext(ctx)\n")
+			fmt.Fprintf(&buf, "\tif err != nil {\n")
+			fmt.Fprintf(&buf, "\t\treturn nil, fmt.Errorf(\"unauthenticated: %%w\", err)\n")
+			fmt.Fprintf(&buf, "\t}\n\n")
+			fmt.Fprintf(&buf, "\tmsg := &%s{}\n", md.RequestType)
+			if md.RequiresReadArgs {
+				fmt.Fprintf(&buf, "\tif err := bindResourceArguments(request, msg); err != nil {\n")
+				fmt.Fprintf(&buf, "\t\treturn nil, err\n")
+				fmt.Fprintf(&buf, "\t}\n")
+			} else {
+				fmt.Fprintf(&buf, "\tif len(request.Params.Arguments) != 0 {\n")
+				fmt.Fprintf(&buf, "\t\tif err := bindResourceArguments(request, msg); err != nil {\n")
+				fmt.Fprintf(&buf, "\t\t\treturn nil, err\n")
+				fmt.Fprintf(&buf, "\t\t}\n")
+				fmt.Fprintf(&buf, "\t}\n")
+			}
+			fmt.Fprintf(&buf, "\tpath := %s\n", md.HTTPPathLiteral)
+			for _, param := range md.PathParams {
+				fmt.Fprintf(&buf, "\tpath = strings.Replace(path, \"{\"+\"%s\"+\"}\", url.PathEscape(fmt.Sprintf(\"%%v\", msg.Get%s())), -1)\n", param.Placeholder, param.GetterName)
+			}
+			fmt.Fprintf(&buf, "\tendpoint := buildMCPRequestURL(baseURL, path)\n")
+			fmt.Fprintf(&buf, "\tmarshaller := &runtime.JSONPb{}\n")
+			fmt.Fprintf(&buf, "\treq, err := http.NewRequestWithContext(ctx, %q, endpoint, nil)\n", md.HTTPMethod)
+			fmt.Fprintf(&buf, "\tif err != nil {\n")
+			fmt.Fprintf(&buf, "\t\treturn nil, fmt.Errorf(\"failed create request: %%s\", err)\n")
+			fmt.Fprintf(&buf, "\t}\n")
+			fmt.Fprintf(&buf, "\tcloneHeaders(req.Header, request.Header)\n")
+			fmt.Fprintf(&buf, "\tif err := authctx.SetAuthInfoHeader(req, authInfo); err != nil {\n")
+			fmt.Fprintf(&buf, "\t\treturn nil, err\n")
+			fmt.Fprintf(&buf, "\t}\n")
+			fmt.Fprintf(&buf, "\treq.Header.Set(\"Accept\", \"application/json\")\n")
+			if md.HasQueryParams {
+				fmt.Fprintf(&buf, "\tquery := req.URL.Query()\n")
+				for _, qp := range md.QueryParams {
+					if qp.Optional {
+						fmt.Fprintf(&buf, "\tif msg.%s != nil {\n", qp.GoName)
+						fmt.Fprintf(&buf, "\t\tquery.Add(%q, fmt.Sprintf(\"%%v\", msg.Get%s()))\n", qp.Name, qp.GoName)
+						fmt.Fprintf(&buf, "\t}\n")
+					} else {
+						fmt.Fprintf(&buf, "\tquery.Add(%q, fmt.Sprintf(\"%%v\", msg.Get%s()))\n", qp.Name, qp.GoName)
+					}
+				}
+				fmt.Fprintf(&buf, "\treq.URL.RawQuery = query.Encode()\n")
+			}
+			fmt.Fprintf(&buf, "\tresp, err := client.Do(req)\n")
+			fmt.Fprintf(&buf, "\tif err != nil {\n")
+			fmt.Fprintf(&buf, "\t\treturn nil, err\n")
+			fmt.Fprintf(&buf, "\t}\n")
+			fmt.Fprintf(&buf, "\tdefer func() {\n")
+			fmt.Fprintf(&buf, "\t\tif resp.Body != nil {\n")
+			fmt.Fprintf(&buf, "\t\t\t_ = resp.Body.Close()\n")
+			fmt.Fprintf(&buf, "\t\t}\n")
+			fmt.Fprintf(&buf, "\t}()\n")
+			fmt.Fprintf(&buf, "\trespBody, err := io.ReadAll(resp.Body)\n")
+			fmt.Fprintf(&buf, "\tif err != nil {\n")
+			fmt.Fprintf(&buf, "\t\treturn nil, err\n")
+			fmt.Fprintf(&buf, "\t}\n")
+			fmt.Fprintf(&buf, "\tif resp.StatusCode < 200 || resp.StatusCode >= 300 {\n")
+			fmt.Fprintf(&buf, "\t\treturn nil, fmt.Errorf(\"unexpected status code: %%d\", resp.StatusCode)\n")
+			fmt.Fprintf(&buf, "\t}\n")
+			fmt.Fprintf(&buf, "\tout := &%s{}\n", md.ResponseType)
+			fmt.Fprintf(&buf, "\tif len(respBody) != 0 {\n")
+			fmt.Fprintf(&buf, "\t\tif err := marshaller.Unmarshal(respBody, out); err != nil {\n")
+			fmt.Fprintf(&buf, "\t\t\treturn nil, err\n")
+			fmt.Fprintf(&buf, "\t\t}\n")
+			fmt.Fprintf(&buf, "\t}\n")
+			fmt.Fprintf(&buf, "\tresponseJSON := respBody\n")
+			fmt.Fprintf(&buf, "\tif len(respBody) != 0 {\n")
+			fmt.Fprintf(&buf, "\t\tif canonical, err := marshaller.Marshal(out); err == nil {\n")
+			fmt.Fprintf(&buf, "\t\t\tresponseJSON = canonical\n")
+			fmt.Fprintf(&buf, "\t\t}\n")
+			fmt.Fprintf(&buf, "\t}\n")
+			fmt.Fprintf(&buf, "\texpiresAt := time.Now().Add(time.Duration(resourceDataTTLSeconds) * time.Second).UTC()\n")
+			fmt.Fprintf(&buf, "\tmeta := map[string]any{\n")
+			fmt.Fprintf(&buf, "\t\t\"expires_at\": expiresAt.Format(time.RFC3339Nano),\n")
+			fmt.Fprintf(&buf, "\t\t\"ttl_seconds\": resourceDataTTLSeconds,\n")
+			fmt.Fprintf(&buf, "\t}\n")
+			fmt.Fprintf(&buf, "\treturn []mcp.ResourceContents{\n")
+			fmt.Fprintf(&buf, "\t\tmcp.TextResourceContents{\n")
+			fmt.Fprintf(&buf, "\t\t\tMeta:     meta,\n")
+			fmt.Fprintf(&buf, "\t\t\tURI:      uri,\n")
+			fmt.Fprintf(&buf, "\t\t\tMIMEType: \"application/json\",\n")
+			fmt.Fprintf(&buf, "\t\t\tText:     string(responseJSON),\n")
+			fmt.Fprintf(&buf, "\t\t},\n")
+			fmt.Fprintf(&buf, "\t}, nil\n")
+			fmt.Fprintf(&buf, "}\n\n")
+		}
 	}
 
 	fmt.Fprintf(&buf, "func buildMCPRequestURL(baseURL, path string) string {\n")
@@ -330,6 +516,23 @@ func (g *generator) generateFile(file *descriptor.File) (string, bool, error) {
 	fmt.Fprintf(&buf, "\t\t}\n")
 	fmt.Fprintf(&buf, "\t}\n")
 	fmt.Fprintf(&buf, "}\n\n")
+
+	if needsResourceArgsHelper {
+		fmt.Fprintf(&buf, "func bindResourceArguments(request mcp.ReadResourceRequest, target any) error {\n")
+		fmt.Fprintf(&buf, "\tif len(request.Params.Arguments) == 0 {\n")
+		fmt.Fprintf(&buf, "\t\treturn fmt.Errorf(\"resource arguments are required for %%s\", request.Params.URI)\n")
+		fmt.Fprintf(&buf, "\t}\n")
+		fmt.Fprintf(&buf, "\tpayload, err := json.Marshal(request.Params.Arguments)\n")
+		fmt.Fprintf(&buf, "\tif err != nil {\n")
+		fmt.Fprintf(&buf, "\t\treturn fmt.Errorf(\"failed to encode resource arguments: %%w\", err)\n")
+		fmt.Fprintf(&buf, "\t}\n")
+		fmt.Fprintf(&buf, "\tmarshaller := &runtime.JSONPb{}\n")
+		fmt.Fprintf(&buf, "\tif err := marshaller.Unmarshal(payload, target); err != nil {\n")
+		fmt.Fprintf(&buf, "\t\treturn fmt.Errorf(\"failed to bind resource arguments: %%w\", err)\n")
+		fmt.Fprintf(&buf, "\t}\n")
+		fmt.Fprintf(&buf, "\treturn nil\n")
+		fmt.Fprintf(&buf, "}\n\n")
+	}
 
 	if needsJSONPathHelper {
 		fmt.Fprintf(&buf, "func extractJSONField(payload []byte, path []string) ([]byte, error) {\n")
@@ -373,15 +576,9 @@ func (g *generator) buildMethodData(file *descriptor.File, svc *descriptor.Servi
 		description = fmt.Sprintf("%s RPC for %s service", method.GetName(), svc.GetName())
 	}
 
-	resourceInfoJSON, err := buildResourceInfo(toolName, description, binding, method)
-	if err != nil {
-		return nil, err
-	}
-
 	resourceName := fmt.Sprintf("%s.%s", svc.GetName(), method.GetName())
 	resourceURI := buildResourceURI(file, svc, method)
 	templateURI := buildTemplateURI(file, svc, method, binding.PathTmpl.Template)
-	templateFormat := fmt.Sprintf("Template for %s (%s %s). Requested URI: %%s", resourceName, binding.HTTPMethod, binding.PathTmpl.Template)
 
 	pathParams := make([]pathParamRender, len(binding.PathParams))
 	for i, p := range binding.PathParams {
@@ -399,9 +596,21 @@ func (g *generator) buildMethodData(file *descriptor.File, svc *descriptor.Servi
 		hasBodyFieldPath = true
 	}
 
+	isGET := strings.EqualFold(binding.HTTPMethod, http.MethodGet)
+	hasParamBindings := len(pathParams) > 0 || len(queryParams) > 0
+	hasRequiredSelect := containsRequiredQueryParam(queryParams)
+	generateTool := !isGET
+	generateResource := isGET && !hasParamBindings
+	generateTemplate := isGET && hasParamBindings
+	requiresReadArgs := generateTemplate && (len(pathParams) > 0 || hasRequiredSelect)
+
 	return &methodRenderData{
 		ServiceName:                svc.GetName(),
 		MethodName:                 method.GetName(),
+		GenerateTool:               generateTool,
+		GenerateResource:           generateResource,
+		GenerateTemplate:           generateTemplate,
+		RequiresReadArgs:           requiresReadArgs,
 		RequestType:                method.RequestType.GetName(),
 		ResponseType:               method.ResponseType.GetName(),
 		HTTPMethod:                 binding.HTTPMethod,
@@ -425,13 +634,11 @@ func (g *generator) buildMethodData(file *descriptor.File, svc *descriptor.Servi
 		ResourceURILiteral:         strconv.Quote(resourceURI),
 		ResourceNameLiteral:        strconv.Quote(resourceName),
 		ResourceDescriptionLiteral: strconv.Quote(description),
-		ResourceTextLiteral:        strconv.Quote(resourceInfoJSON),
 		TemplateVarName:            lowerFirst(fmt.Sprintf("%s%sTemplate", svc.GetName(), method.GetName())),
 		TemplateHandlerName:        fmt.Sprintf("handle%s%sTemplate", svc.GetName(), method.GetName()),
 		TemplateURILiteral:         strconv.Quote(templateURI),
 		TemplateNameLiteral:        strconv.Quote(resourceName),
 		TemplateDescriptionLiteral: strconv.Quote(description),
-		TemplateInfoFormatLiteral:  strconv.Quote(templateFormat),
 	}, nil
 }
 
@@ -453,7 +660,23 @@ func buildToolName(file *descriptor.File, svc *descriptor.Service, method *descr
 		parts = append(parts, pkg)
 	}
 	parts = append(parts, svc.GetName(), method.GetName())
-	return strings.Join(parts, ".")
+	raw := strings.Join(parts, "_")
+	return sanitizeToolName(raw)
+}
+
+func sanitizeToolName(raw string) string {
+	var builder strings.Builder
+	for _, r := range raw {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' || r == '-' {
+			builder.WriteRune(r)
+			continue
+		}
+		builder.WriteByte('_')
+	}
+	if builder.Len() == 0 {
+		return "tool"
+	}
+	return builder.String()
 }
 
 func buildResourceURI(file *descriptor.File, svc *descriptor.Service, method *descriptor.Method) string {
@@ -485,58 +708,6 @@ func summarizeMethodDescription(file *descriptor.File, serviceIndex, methodIndex
 	return strings.TrimSpace(strings.Join(comments, " "))
 }
 
-func buildResourceInfo(toolName, description string, binding *descriptor.Binding, method *descriptor.Method) (string, error) {
-	info := map[string]any{
-		"tool":        toolName,
-		"description": description,
-		"http": map[string]string{
-			"method": binding.HTTPMethod,
-			"path":   binding.PathTmpl.Template,
-		},
-		"requestMessage":  method.RequestType.GetName(),
-		"responseMessage": method.ResponseType.GetName(),
-	}
-
-	if len(binding.PathParams) > 0 {
-		params := make([]string, 0, len(binding.PathParams))
-		for _, p := range binding.PathParams {
-			params = append(params, p.FieldPath.String())
-		}
-		info["pathParams"] = params
-	}
-
-	qParams := extractQueryParamNames(method)
-	if len(qParams) > 0 {
-		info["queryParams"] = qParams
-	}
-
-	if binding.Body != nil {
-		if len(binding.Body.FieldPath) == 0 {
-			info["bodyField"] = "*"
-		} else {
-			info["bodyField"] = binding.Body.FieldPath.String()
-		}
-	}
-
-	payload, err := json.MarshalIndent(info, "", "  ")
-	if err != nil {
-		return "", err
-	}
-	return string(payload), nil
-}
-
-func extractQueryParamNames(method *descriptor.Method) []string {
-	params := getQueryParams(*method)
-	if len(params) == 0 {
-		return nil
-	}
-	names := make([]string, 0, len(params))
-	for _, p := range params {
-		names = append(names, p.Name)
-	}
-	return names
-}
-
 func lowerFirst(v string) string {
 	if v == "" {
 		return v
@@ -562,6 +733,15 @@ func getMethodComment(file *descriptor.File, serviceIndex, methodIndex int) []st
 		}
 	}
 	return nil
+}
+
+func containsRequiredQueryParam(params []queryParam) bool {
+	for _, p := range params {
+		if !p.Optional {
+			return true
+		}
+	}
+	return false
 }
 
 func equalPath(a, b []int32) bool {
