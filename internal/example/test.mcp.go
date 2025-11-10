@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	authctx "github.com/go-core-stack/auth/context"
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
@@ -19,9 +20,11 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 )
 
+const resourceDataTTLSeconds = 30
+
 var helloWorldPostObjectTool = server.ServerTool{
 	Tool: mcp.Tool{
-		Name:           "example.HelloWorld.PostObject",
+		Name:           "example_HelloWorld_PostObject",
 		Description:    "sample post request comment line 1 comment line 2",
 		RawInputSchema: json.RawMessage([]byte("{\"properties\":{\"desc\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"},\"test\":{\"type\":\"boolean\"}},\"type\":\"object\"}")),
 		Annotations: mcp.ToolAnnotation{
@@ -31,33 +34,6 @@ var helloWorldPostObjectTool = server.ServerTool{
 	Handler: handleHelloWorldPostObjectTool,
 }
 
-var helloWorldPostObjectResource = server.ServerResource{
-	Resource: mcp.NewResource("resource://example/HelloWorld/PostObject", "HelloWorld.PostObject", mcp.WithResourceDescription("sample post request comment line 1 comment line 2")),
-	Handler:  handleHelloWorldPostObjectResource,
-}
-
-var helloWorldPostObjectTemplate = server.ServerResourceTemplate{
-	Template: mcp.NewResourceTemplate("rpc://example/HelloWorld/PostObject/v1/object/{name}", "HelloWorld.PostObject", mcp.WithTemplateDescription("sample post request comment line 1 comment line 2")),
-	Handler:  handleHelloWorldPostObjectTemplate,
-}
-
-var helloWorldGetObjectTool = server.ServerTool{
-	Tool: mcp.Tool{
-		Name:           "example.HelloWorld.GetObject",
-		Description:    "sample get request comment line 1",
-		RawInputSchema: json.RawMessage([]byte("{\"properties\":{\"desc\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"},\"test\":{\"type\":\"boolean\"}},\"type\":\"object\"}")),
-		Annotations: mcp.ToolAnnotation{
-			Title: "HelloWorld.GetObject",
-		},
-	},
-	Handler: handleHelloWorldGetObjectTool,
-}
-
-var helloWorldGetObjectResource = server.ServerResource{
-	Resource: mcp.NewResource("resource://example/HelloWorld/GetObject", "HelloWorld.GetObject", mcp.WithResourceDescription("sample get request comment line 1")),
-	Handler:  handleHelloWorldGetObjectResource,
-}
-
 var helloWorldGetObjectTemplate = server.ServerResourceTemplate{
 	Template: mcp.NewResourceTemplate("rpc://example/HelloWorld/GetObject/v1/object/{name}", "HelloWorld.GetObject", mcp.WithTemplateDescription("sample get request comment line 1")),
 	Handler:  handleHelloWorldGetObjectTemplate,
@@ -65,10 +41,6 @@ var helloWorldGetObjectTemplate = server.ServerResourceTemplate{
 
 func init() {
 	mcpToolsRegistry[helloWorldPostObjectTool.Tool.Name] = helloWorldPostObjectTool
-	mcpResources = append(mcpResources, helloWorldPostObjectResource)
-	mcpResourceTemplates = append(mcpResourceTemplates, helloWorldPostObjectTemplate)
-	mcpToolsRegistry[helloWorldGetObjectTool.Tool.Name] = helloWorldGetObjectTool
-	mcpResources = append(mcpResources, helloWorldGetObjectResource)
 	mcpResourceTemplates = append(mcpResourceTemplates, helloWorldGetObjectTemplate)
 }
 
@@ -159,28 +131,11 @@ func handleHelloWorldPostObjectTool(ctx context.Context, request mcp.CallToolReq
 	}, nil
 }
 
-func handleHelloWorldPostObjectResource(ctx context.Context, _ mcp.ReadResourceRequest) ([]mcp.ResourceContents, error) {
-	return []mcp.ResourceContents{
-		mcp.TextResourceContents{
-			URI:      "resource://example/HelloWorld/PostObject",
-			MIMEType: "application/json",
-			Text:     "{\n  \"bodyField\": \"*\",\n  \"description\": \"sample post request comment line 1 comment line 2\",\n  \"http\": {\n    \"method\": \"POST\",\n    \"path\": \"/v1/object/{name}\"\n  },\n  \"pathParams\": [\n    \"name\"\n  ],\n  \"requestMessage\": \"PostRequest\",\n  \"responseMessage\": \"PostResponse\",\n  \"tool\": \"example.HelloWorld.PostObject\"\n}",
-		},
-	}, nil
-}
-
-func handleHelloWorldPostObjectTemplate(ctx context.Context, request mcp.ReadResourceRequest) ([]mcp.ResourceContents, error) {
-	desc := fmt.Sprintf("Template for HelloWorld.PostObject (POST /v1/object/{name}). Requested URI: %s", request.Params.URI)
-	return []mcp.ResourceContents{
-		mcp.TextResourceContents{
-			URI:      "rpc://example/HelloWorld/PostObject/v1/object/{name}",
-			MIMEType: "text/plain",
-			Text:     desc,
-		},
-	}, nil
-}
-
-func handleHelloWorldGetObjectTool(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+func handleHelloWorldGetObjectTemplate(ctx context.Context, request mcp.ReadResourceRequest) ([]mcp.ResourceContents, error) {
+	uri := request.Params.URI
+	if uri == "" {
+		uri = "rpc://example/HelloWorld/GetObject/v1/object/{name}"
+	}
 	baseURL := MCPRESTEndpoint()
 	if baseURL == "" {
 		return nil, fmt.Errorf("mcp REST endpoint is not configured")
@@ -196,16 +151,14 @@ func handleHelloWorldGetObjectTool(ctx context.Context, request mcp.CallToolRequ
 	}
 
 	msg := &PostRequest{}
-	if err := request.BindArguments(msg); err != nil {
-		return nil, fmt.Errorf("failed to bind tool arguments: %w", err)
+	if err := bindResourceArguments(request, msg); err != nil {
+		return nil, err
 	}
-
 	path := "/v1/object/{name}"
 	path = strings.Replace(path, "{"+"name"+"}", url.PathEscape(fmt.Sprintf("%v", msg.GetName())), -1)
 	endpoint := buildMCPRequestURL(baseURL, path)
 	marshaller := &runtime.JSONPb{}
-	var bodyReader io.Reader
-	req, err := http.NewRequestWithContext(ctx, "GET", endpoint, bodyReader)
+	req, err := http.NewRequestWithContext(ctx, "GET", endpoint, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed create request: %s", err)
 	}
@@ -248,40 +201,17 @@ func handleHelloWorldGetObjectTool(ctx context.Context, request mcp.CallToolRequ
 			responseJSON = canonical
 		}
 	}
-	var structured any
-	if len(responseJSON) != 0 {
-		if err := json.Unmarshal(responseJSON, &structured); err != nil {
-			structured = nil
-		}
+	expiresAt := time.Now().Add(time.Duration(resourceDataTTLSeconds) * time.Second).UTC()
+	meta := map[string]any{
+		"expires_at":  expiresAt.Format(time.RFC3339Nano),
+		"ttl_seconds": resourceDataTTLSeconds,
 	}
-	return &mcp.CallToolResult{
-		Content: []mcp.Content{
-			mcp.TextContent{
-				Type: "text",
-				Text: string(responseJSON),
-			},
-		},
-		StructuredContent: structured,
-	}, nil
-}
-
-func handleHelloWorldGetObjectResource(ctx context.Context, _ mcp.ReadResourceRequest) ([]mcp.ResourceContents, error) {
 	return []mcp.ResourceContents{
 		mcp.TextResourceContents{
-			URI:      "resource://example/HelloWorld/GetObject",
+			Meta:     meta,
+			URI:      uri,
 			MIMEType: "application/json",
-			Text:     "{\n  \"description\": \"sample get request comment line 1\",\n  \"http\": {\n    \"method\": \"GET\",\n    \"path\": \"/v1/object/{name}\"\n  },\n  \"pathParams\": [\n    \"name\"\n  ],\n  \"queryParams\": [\n    \"desc\",\n    \"test\"\n  ],\n  \"requestMessage\": \"PostRequest\",\n  \"responseMessage\": \"PostResponse\",\n  \"tool\": \"example.HelloWorld.GetObject\"\n}",
-		},
-	}, nil
-}
-
-func handleHelloWorldGetObjectTemplate(ctx context.Context, request mcp.ReadResourceRequest) ([]mcp.ResourceContents, error) {
-	desc := fmt.Sprintf("Template for HelloWorld.GetObject (GET /v1/object/{name}). Requested URI: %s", request.Params.URI)
-	return []mcp.ResourceContents{
-		mcp.TextResourceContents{
-			URI:      "rpc://example/HelloWorld/GetObject/v1/object/{name}",
-			MIMEType: "text/plain",
-			Text:     desc,
+			Text:     string(responseJSON),
 		},
 	}, nil
 }
@@ -309,4 +239,19 @@ func cloneHeaders(dst, src http.Header) {
 			dst.Add(key, value)
 		}
 	}
+}
+
+func bindResourceArguments(request mcp.ReadResourceRequest, target any) error {
+	if len(request.Params.Arguments) == 0 {
+		return fmt.Errorf("resource arguments are required for %s", request.Params.URI)
+	}
+	payload, err := json.Marshal(request.Params.Arguments)
+	if err != nil {
+		return fmt.Errorf("failed to encode resource arguments: %w", err)
+	}
+	marshaller := &runtime.JSONPb{}
+	if err := marshaller.Unmarshal(payload, target); err != nil {
+		return fmt.Errorf("failed to bind resource arguments: %w", err)
+	}
+	return nil
 }
