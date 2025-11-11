@@ -21,17 +21,19 @@ type generator struct {
 	registerFuncSuffix string
 	allowPatchFeature  bool
 	standalone         bool
+	skipPackageName    bool
 }
 
 // New returns a generator implementation that produces MCP helper files.
 func New(reg *descriptor.Registry, useRequestContext bool, registerFuncSuffix string,
-	allowPatchFeature, standalone bool) gen.Generator {
+	allowPatchFeature, standalone bool, skipPackageName bool) gen.Generator {
 	return &generator{
 		reg:                reg,
 		useRequestContext:  useRequestContext,
 		registerFuncSuffix: registerFuncSuffix,
 		allowPatchFeature:  allowPatchFeature,
 		standalone:         standalone,
+		skipPackageName:    skipPackageName,
 	}
 }
 

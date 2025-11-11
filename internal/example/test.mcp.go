@@ -24,7 +24,7 @@ const resourceDataTTLSeconds = 30
 
 var helloWorldPostObjectTool = server.ServerTool{
 	Tool: mcp.Tool{
-		Name:           "example_HelloWorld_PostObject",
+		Name:           "HelloWorld_PostObject",
 		Description:    "sample post request comment line 1 comment line 2",
 		RawInputSchema: json.RawMessage([]byte("{\"properties\":{\"desc\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"},\"test\":{\"type\":\"boolean\"}},\"type\":\"object\"}")),
 		Annotations: mcp.ToolAnnotation{
@@ -35,7 +35,7 @@ var helloWorldPostObjectTool = server.ServerTool{
 }
 
 var helloWorldGetObjectTemplate = server.ServerResourceTemplate{
-	Template: mcp.NewResourceTemplate("rpc://example/HelloWorld/GetObject/v1/object/{name}", "HelloWorld.GetObject", mcp.WithTemplateDescription("sample get request comment line 1")),
+	Template: mcp.NewResourceTemplate("rpc://HelloWorld/GetObject/v1/object/{name}", "HelloWorld.GetObject", mcp.WithTemplateDescription("sample get request comment line 1")),
 	Handler:  handleHelloWorldGetObjectTemplate,
 }
 
@@ -134,7 +134,7 @@ func handleHelloWorldPostObjectTool(ctx context.Context, request mcp.CallToolReq
 func handleHelloWorldGetObjectTemplate(ctx context.Context, request mcp.ReadResourceRequest) ([]mcp.ResourceContents, error) {
 	uri := request.Params.URI
 	if uri == "" {
-		uri = "rpc://example/HelloWorld/GetObject/v1/object/{name}"
+		uri = "rpc://HelloWorld/GetObject/v1/object/{name}"
 	}
 	baseURL := MCPRESTEndpoint()
 	if baseURL == "" {

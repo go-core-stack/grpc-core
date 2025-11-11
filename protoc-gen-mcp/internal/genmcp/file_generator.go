@@ -570,15 +570,15 @@ func (g *generator) buildMethodData(file *descriptor.File, svc *descriptor.Servi
 		return nil, err
 	}
 
-	toolName := buildToolName(file, svc, method)
+	toolName := buildToolName(file, svc, method, g.skipPackageName)
 	description := summarizeMethodDescription(file, sid, mid)
 	if description == "" {
 		description = fmt.Sprintf("%s RPC for %s service", method.GetName(), svc.GetName())
 	}
 
 	resourceName := fmt.Sprintf("%s.%s", svc.GetName(), method.GetName())
-	resourceURI := buildResourceURI(file, svc, method)
-	templateURI := buildTemplateURI(file, svc, method, binding.PathTmpl.Template)
+	resourceURI := buildResourceURI(file, svc, method, g.skipPackageName)
+	templateURI := buildTemplateURI(file, svc, method, binding.PathTmpl.Template, g.skipPackageName)
 
 	pathParams := make([]pathParamRender, len(binding.PathParams))
 	for i, p := range binding.PathParams {
@@ -654,9 +654,9 @@ func buildJSONPathLiteral(fieldPath descriptor.FieldPath) string {
 	return "[]string{" + strings.Join(parts, ", ") + "}"
 }
 
-func buildToolName(file *descriptor.File, svc *descriptor.Service, method *descriptor.Method) string {
+func buildToolName(file *descriptor.File, svc *descriptor.Service, method *descriptor.Method, skipPackage bool) string {
 	parts := make([]string, 0, 3)
-	if pkg := file.GetPackage(); pkg != "" {
+	if pkg := file.GetPackage(); pkg != "" && !skipPackage {
 		parts = append(parts, pkg)
 	}
 	parts = append(parts, svc.GetName(), method.GetName())
@@ -679,17 +679,17 @@ func sanitizeToolName(raw string) string {
 	return builder.String()
 }
 
-func buildResourceURI(file *descriptor.File, svc *descriptor.Service, method *descriptor.Method) string {
+func buildResourceURI(file *descriptor.File, svc *descriptor.Service, method *descriptor.Method, skipPackage bool) string {
 	parts := make([]string, 0, 3)
-	if pkg := file.GetPackage(); pkg != "" {
+	if pkg := file.GetPackage(); pkg != "" && !skipPackage {
 		parts = append(parts, pkg)
 	}
 	parts = append(parts, svc.GetName(), method.GetName())
 	return "resource://" + strings.Join(parts, "/")
 }
 
-func buildTemplateURI(file *descriptor.File, svc *descriptor.Service, method *descriptor.Method, httpPath string) string {
-	base := strings.TrimPrefix(buildResourceURI(file, svc, method), "resource://")
+func buildTemplateURI(file *descriptor.File, svc *descriptor.Service, method *descriptor.Method, httpPath string, skipPackage bool) string {
+	base := strings.TrimPrefix(buildResourceURI(file, svc, method, skipPackage), "resource://")
 	var builder strings.Builder
 	builder.WriteString("rpc://")
 	builder.WriteString(base)
