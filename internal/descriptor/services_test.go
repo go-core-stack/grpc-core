@@ -74,7 +74,7 @@ func testExtractServicesWithRegistry(t *testing.T, reg *Registry, input []*descr
 				var l int
 				for l = 0; l < len(binding.PathParams) && l < len(wantBinding.PathParams); l++ {
 					param, wantParam := binding.PathParams[l], wantBinding.PathParams[l]
-					if got, want := param.FieldPath.String(), wantParam.FieldPath.String(); got != want {
+					if got, want := param.String(), wantParam.String(); got != want {
 						t.Errorf("svcs[%d].Methods[%d].Bindings[%d].PathParams[%d].FieldPath.String() = %q; want %q; input = %v", i, j, k, l, got, want, input)
 						continue
 					}
@@ -86,11 +86,11 @@ func testExtractServicesWithRegistry(t *testing.T, reg *Registry, input []*descr
 					}
 				}
 				for ; l < len(binding.PathParams); l++ {
-					got := binding.PathParams[l].FieldPath.String()
+						got := binding.PathParams[l].String()
 					t.Errorf("svcs[%d].Methods[%d].Bindings[%d].PathParams[%d] = %q; want it to be missing; input = %v", i, j, k, l, got, input)
 				}
 				for ; l < len(wantBinding.PathParams); l++ {
-					want := wantBinding.PathParams[l].FieldPath.String()
+						want := wantBinding.PathParams[l].String()
 					t.Errorf("svcs[%d].Methods[%d].Bindings[%d].PathParams[%d] missing; want %q; input = %v", i, j, k, l, want, input)
 				}
 

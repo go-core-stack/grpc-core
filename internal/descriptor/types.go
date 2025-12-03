@@ -255,7 +255,7 @@ func (b *Binding) ExplicitParams() []string {
 		result = append(result, b.Body.FieldPath.String())
 	}
 	for _, p := range b.PathParams {
-		result = append(result, p.FieldPath.String())
+		result = append(result, p.String())
 	}
 	return result
 }

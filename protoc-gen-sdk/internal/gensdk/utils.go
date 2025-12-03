@@ -18,7 +18,7 @@ func HasQueryParam(b *descriptor.Binding) bool {
 		delete(fields, b.Body.FieldPath.String())
 	}
 	for _, p := range b.PathParams {
-		delete(fields, p.FieldPath.String())
+		delete(fields, p.String())
 	}
 	return len(fields) > 0
 }

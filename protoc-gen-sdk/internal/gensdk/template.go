@@ -140,7 +140,7 @@ func hasQueryParams(m *descriptor.Method) bool {
 	// skip the fields that are supposed to be sent as
 	// path params
 	for _, p := range b.PathParams {
-		delete(fields, p.FieldPath.String())
+		delete(fields, p.String())
 	}
 
 	// include remaining fields in the query params list
@@ -192,7 +192,7 @@ func getQueryParams(m descriptor.Method) []queryParam {
 	// skip the fields that are supposed to be sent as
 	// path params
 	for _, p := range b.PathParams {
-		delete(fields, p.FieldPath.String())
+		delete(fields, p.String())
 	}
 
 	// include remaining fields in the query params list
