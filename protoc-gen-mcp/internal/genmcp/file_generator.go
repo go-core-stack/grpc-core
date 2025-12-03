@@ -251,9 +251,7 @@ func (g *generator) generateFile(file *descriptor.File) (string, bool, error) {
 			fmt.Fprintf(&buf, "\t\treturn nil, err\n")
 			fmt.Fprintf(&buf, "\t}\n")
 			if md.HasBody {
-				fmt.Fprintf(&buf, "\tif bodyReader != nil {\n")
 				fmt.Fprintf(&buf, "\t\treq.Header.Set(\"Content-Type\", \"application/json\")\n")
-				fmt.Fprintf(&buf, "\t}\n")
 			}
 			fmt.Fprintf(&buf, "\treq.Header.Set(\"Accept\", \"application/json\")\n")
 			if md.HasQueryParams {
@@ -787,7 +785,7 @@ func getQueryParams(m descriptor.Method) []queryParam {
 	}
 
 	for _, p := range b.PathParams {
-		delete(fields, p.FieldPath.String())
+		delete(fields, p.String())
 	}
 
 	for _, f := range b.Method.RequestType.Fields {
