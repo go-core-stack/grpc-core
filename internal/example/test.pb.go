@@ -156,14 +156,16 @@ const file_test_proto_rawDesc = "" +
 	"\x05_test\"6\n" +
 	"\fPostResponse\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
-	"\x04desc\x18\x02 \x01(\tR\x04desc2\xf3\x01\n" +
+	"\x04desc\x18\x02 \x01(\tR\x04desc2\x85\x02\n" +
 	"\n" +
 	"HelloWorld\x12u\n" +
 	"\n" +
 	"PostObject\x12\x14.example.PostRequest\x1a\x15.example.PostResponse\":\x8a\xb5\x18\x1a\n" +
 	"\x06object\x12\x03abc\x12\x03def\x1a\x06create\x82\xd3\xe4\x93\x02\x16:\x01*\"\x11/v1/object/{name}\x12n\n" +
 	"\tGetObject\x12\x14.example.PostRequest\x1a\x15.example.PostResponse\"4\x8a\xb5\x18\x17\n" +
-	"\x06object\x12\x03abc\x12\x03def\x1a\x03get\x82\xd3\xe4\x93\x02\x13\x12\x11/v1/object/{name}B6Z4github.com/Prabhjot-Sethi/grpc-core/internal/exampleb\x06proto3"
+	"\x06object\x12\x03abc\x12\x03def\x1a\x03get\x82\xd3\xe4\x93\x02\x13\x12\x11/v1/object/{name}\x1a\x10\x8a\xb5\x18\f\n" +
+	"\n" +
+	"test-groupB6Z4github.com/Prabhjot-Sethi/grpc-core/internal/exampleb\x06proto3"
 
 var (
 	file_test_proto_rawDescOnce sync.Once

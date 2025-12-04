@@ -12,6 +12,7 @@ func init() {
 
 	// Adding Route information for PostObject RPC
 	route = model.NewRoute("/v1/object/{name}", "POST")
+	route.Group = "test-group"
 	route.Resource = "object"
 	route.Scopes = append(route.Scopes, "abc")
 	route.Scopes = append(route.Scopes, "def")
@@ -20,6 +21,7 @@ func init() {
 
 	// Adding Route information for GetObject RPC
 	route = model.NewRoute("/v1/object/{name}", "GET")
+	route.Group = "test-group"
 	route.Resource = "object"
 	route.Scopes = append(route.Scopes, "abc")
 	route.Scopes = append(route.Scopes, "def")

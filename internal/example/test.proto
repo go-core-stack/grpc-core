@@ -11,6 +11,10 @@ import "google/api/annotations.proto";
 option go_package = "github.com/Prabhjot-Sethi/grpc-core/internal/example";
 
 service HelloWorld {
+  option (api.roleGroup) = {
+    group: "test-group"
+  };
+
   // sample post request
   // comment line 1
   // comment line 2

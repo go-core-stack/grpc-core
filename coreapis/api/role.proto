@@ -24,3 +24,13 @@ message Role {
 extend google.protobuf.MethodOptions {
   Role role = 50001;
 }
+
+// Define the RoleGroup definition for Auth Gateway
+message RoleGroup {
+  // service group to which this resource belongs to
+  string group = 1;
+}
+
+extend google.protobuf.ServiceOptions {
+  RoleGroup roleGroup = 50001;
+}

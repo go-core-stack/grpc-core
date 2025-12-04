@@ -41,9 +41,17 @@ func (r *Registry) loadServices(file *File) error {
 		if grpclog.V(2) {
 			grpclog.Infof("Registering %s", sd.GetName())
 		}
+
+		roleGroup, err := extractRoleGroupOptions(sd)
+		if err != nil {
+			grpclog.Errorf("Failed to extract RoleGroup from %s: %v", sd.GetName(), err)
+			return err
+		}
+
 		svc := &Service{
 			File:                   file,
 			ServiceDescriptorProto: sd,
+			RoleGroup:              roleGroup,
 			ForcePrefixedName:      r.standalone,
 		}
 		for _, md := range sd.GetMethod() {
@@ -82,7 +90,7 @@ func (r *Registry) loadServices(file *File) error {
 					}
 				}
 			}
-			meth, err := r.newMethod(svc, md, optsList, role)
+			meth, err := r.newMethod(svc, md, optsList, role, roleGroup)
 			if err != nil {
 				return err
 			}
@@ -101,7 +109,7 @@ func (r *Registry) loadServices(file *File) error {
 	return nil
 }
 
-func (r *Registry) newMethod(svc *Service, md *descriptorpb.MethodDescriptorProto, optsList []*options.HttpRule, role *myoptions.Role) (*Method, error) {
+func (r *Registry) newMethod(svc *Service, md *descriptorpb.MethodDescriptorProto, optsList []*options.HttpRule, role *myoptions.Role, roleGroup string) (*Method, error) {
 	requestType, err := r.LookupMsg(svc.File.GetPackage(), md.GetInputType())
 	if err != nil {
 		return nil, err
@@ -119,6 +127,7 @@ func (r *Registry) newMethod(svc *Service, md *descriptorpb.MethodDescriptorProt
 
 	if role != nil {
 		meth.Role = &Role{
+			Group:    roleGroup,
 			Resource: role.Resource,
 			Scopes:   role.Scope,
 			Verb:     role.Verb,
@@ -283,6 +292,26 @@ func extractAPIOptions(meth *descriptorpb.MethodDescriptorProto) (*options.HttpR
 		return nil, fmt.Errorf("extension is %T; want an HttpRule", ext)
 	}
 	return opts, nil
+}
+
+func extractRoleGroupOptions(svc *descriptorpb.ServiceDescriptorProto) (string, error) {
+	if svc.Options == nil {
+		return "", nil
+	}
+	if !proto.HasExtension(svc.Options, myoptions.E_RoleGroup) {
+		return "", nil
+	}
+	ext := proto.GetExtension(svc.Options, myoptions.E_RoleGroup)
+	roleGroup, ok := ext.(*myoptions.RoleGroup)
+	if !ok {
+		return "", fmt.Errorf("extension is %T; want a RoleGroup", ext)
+	}
+
+	if err := validateKebabCase("group", roleGroup.Group); err != nil {
+		return "", fmt.Errorf("invalid role group in service %s: %w", svc.GetName(), err)
+	}
+
+	return roleGroup.Group, nil
 }
 
 func defaultAPIOptions(svc *Service, md *descriptorpb.MethodDescriptorProto) (*options.HttpRule, error) {
