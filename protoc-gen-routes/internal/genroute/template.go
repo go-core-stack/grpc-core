@@ -99,6 +99,9 @@ func init() {
 
 	// Adding Route information for {{$m.Name}} RPC
 	route = model.NewRoute("{{ $b.PathTmpl.Template }}", {{$b.HTTPMethod | printf "%q"}})
+	{{- if $svc.RoleGroup }}
+	route.Group = "{{$svc.RoleGroup}}"
+	{{- end}}
 	{{- if $m.Role }}
 	route.Resource = "{{$m.Role.Resource}}"
 	{{- range $scope := $m.Role.Scopes}}

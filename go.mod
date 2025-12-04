@@ -3,7 +3,7 @@ module github.com/go-core-stack/grpc-core
 go 1.24
 
 require (
-	github.com/go-core-stack/auth v0.0.1-beta
+	github.com/go-core-stack/auth v0.0.2-0.20251110095909-4197a315532d
 	github.com/google/go-cmp v0.7.0
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.27.1
 	github.com/mark3labs/mcp-go v0.43.0

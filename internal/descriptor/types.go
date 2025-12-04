@@ -167,6 +167,8 @@ type Service struct {
 	File *File
 	// Methods is the list of methods defined in this service.
 	Methods []*Method
+	// RoleGroup is the group to which this service belongs.
+	RoleGroup string
 	// ForcePrefixedName when set to true, prefixes a type with a package prefix.
 	ForcePrefixedName bool
 }
@@ -224,6 +226,7 @@ type Role struct {
 	Method *Method
 	// Index is a zero-origin index of the binding in the target method
 	Index    int
+	Group    string
 	Resource string
 	Scopes   []string
 	Verb     string

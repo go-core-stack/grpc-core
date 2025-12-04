@@ -89,6 +89,52 @@ func (x *Role) GetVerb() string {
 	return ""
 }
 
+// Define the RoleGroup definition for Auth Gateway
+type RoleGroup struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// service group to which this resource belongs to
+	Group         string `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RoleGroup) Reset() {
+	*x = RoleGroup{}
+	mi := &file_role_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RoleGroup) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RoleGroup) ProtoMessage() {}
+
+func (x *RoleGroup) ProtoReflect() protoreflect.Message {
+	mi := &file_role_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RoleGroup.ProtoReflect.Descriptor instead.
+func (*RoleGroup) Descriptor() ([]byte, []int) {
+	return file_role_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *RoleGroup) GetGroup() string {
+	if x != nil {
+		return x.Group
+	}
+	return ""
+}
+
 var file_role_proto_extTypes = []protoimpl.ExtensionInfo{
 	{
 		ExtendedType:  (*descriptorpb.MethodOptions)(nil),
@@ -98,12 +144,26 @@ var file_role_proto_extTypes = []protoimpl.ExtensionInfo{
 		Tag:           "bytes,50001,opt,name=role",
 		Filename:      "role.proto",
 	},
+	{
+		ExtendedType:  (*descriptorpb.ServiceOptions)(nil),
+		ExtensionType: (*RoleGroup)(nil),
+		Field:         50001,
+		Name:          "api.roleGroup",
+		Tag:           "bytes,50001,opt,name=roleGroup",
+		Filename:      "role.proto",
+	},
 }
 
 // Extension fields to descriptorpb.MethodOptions.
 var (
 	// optional api.Role role = 50001;
 	E_Role = &file_role_proto_extTypes[0]
+)
+
+// Extension fields to descriptorpb.ServiceOptions.
+var (
+	// optional api.RoleGroup roleGroup = 50001;
+	E_RoleGroup = &file_role_proto_extTypes[1]
 )
 
 var File_role_proto protoreflect.FileDescriptor
@@ -115,8 +175,11 @@ const file_role_proto_rawDesc = "" +
 	"\x04Role\x12\x1a\n" +
 	"\bresource\x18\x01 \x01(\tR\bresource\x12\x14\n" +
 	"\x05scope\x18\x02 \x03(\tR\x05scope\x12\x12\n" +
-	"\x04verb\x18\x03 \x01(\tR\x04verb:?\n" +
-	"\x04role\x12\x1e.google.protobuf.MethodOptions\x18ц\x03 \x01(\v2\t.api.RoleR\x04roleB1Z/github.com/go-core-stack/grpc-core/coreapis/apib\x06proto3"
+	"\x04verb\x18\x03 \x01(\tR\x04verb\"!\n" +
+	"\tRoleGroup\x12\x14\n" +
+	"\x05group\x18\x01 \x01(\tR\x05group:?\n" +
+	"\x04role\x12\x1e.google.protobuf.MethodOptions\x18ц\x03 \x01(\v2\t.api.RoleR\x04role:O\n" +
+	"\troleGroup\x12\x1f.google.protobuf.ServiceOptions\x18ц\x03 \x01(\v2\x0e.api.RoleGroupR\troleGroupB1Z/github.com/go-core-stack/grpc-core/coreapis/apib\x06proto3"
 
 var (
 	file_role_proto_rawDescOnce sync.Once
@@ -130,18 +193,22 @@ func file_role_proto_rawDescGZIP() []byte {
 	return file_role_proto_rawDescData
 }
 
-var file_role_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_role_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_role_proto_goTypes = []any{
-	(*Role)(nil),                       // 0: api.Role
-	(*descriptorpb.MethodOptions)(nil), // 1: google.protobuf.MethodOptions
+	(*Role)(nil),                        // 0: api.Role
+	(*RoleGroup)(nil),                   // 1: api.RoleGroup
+	(*descriptorpb.MethodOptions)(nil),  // 2: google.protobuf.MethodOptions
+	(*descriptorpb.ServiceOptions)(nil), // 3: google.protobuf.ServiceOptions
 }
 var file_role_proto_depIdxs = []int32{
-	1, // 0: api.role:extendee -> google.protobuf.MethodOptions
-	0, // 1: api.role:type_name -> api.Role
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	1, // [1:2] is the sub-list for extension type_name
-	0, // [0:1] is the sub-list for extension extendee
+	2, // 0: api.role:extendee -> google.protobuf.MethodOptions
+	3, // 1: api.roleGroup:extendee -> google.protobuf.ServiceOptions
+	0, // 2: api.role:type_name -> api.Role
+	1, // 3: api.roleGroup:type_name -> api.RoleGroup
+	4, // [4:4] is the sub-list for method output_type
+	4, // [4:4] is the sub-list for method input_type
+	2, // [2:4] is the sub-list for extension type_name
+	0, // [0:2] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
 }
 
@@ -156,8 +223,8 @@ func file_role_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_role_proto_rawDesc), len(file_role_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   1,
-			NumExtensions: 1,
+			NumMessages:   2,
+			NumExtensions: 2,
 			NumServices:   0,
 		},
 		GoTypes:           file_role_proto_goTypes,
